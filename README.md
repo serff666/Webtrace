@@ -16,19 +16,6 @@
 - 给一个文章列表页，批量进入每篇文章，每篇保存到自己的文件夹
 - 把网页内容转成可以放进 LaTeX 文档的文本（图片和附件自动换成引用命令）
 
-## 下载
-
-到 [Releases](https://github.com/serff666/Webtrace/releases) 页面下载：
-
-| 文件 | 说明 |
-|---|---|
-| `WebTrace-1.0.0-setup.exe` | Windows 安装版，按用户安装，不需要管理员权限，会创建桌面和开始菜单快捷方式 |
-| `WebTrace-1.0.0-portable.exe` | Windows 免安装单文件，双击即用 |
-| `WebTrace-1.0.0-linux-x64.tar.gz` | Linux x64 压缩包 |
-
-安装包没有做代码签名，Windows 的 SmartScreen 可能提示“未知发布者”，选择“更多信息 → 仍要运行”即可。
-你也可以按下面的“从源码运行”自己构建。
-
 ## 怎么用
 
 1. 粘贴网址。
@@ -89,14 +76,15 @@ assets/attachments/p0002_a228740_2.gjf  第 2 页、帖子 228740 的附件，�
 
 ## Linux 使用说明
 
+在 Linux 上直接从源码运行（见下一节）即可。如果自己打了 Linux 包（`npm run pack:linux:tar`），解压后用包里的脚本启动：
+
 ```bash
 tar -xzf WebTrace-1.0.0-linux-x64.tar.gz
 cd WebTrace-1.0.0-linux-x64
-chmod +x start.sh
 ./start.sh
 ```
 
-如果系统禁用了普通用户的 user namespace，启动会报沙箱错误，可以用下面任意一种办法：
+`start.sh` 以 root 运行时会自动加上 `--no-sandbox`。如果系统禁用了普通用户的 user namespace，启动会报沙箱错误，可以用下面任意一种办法：
 
 ```bash
 ./webtrace --no-sandbox
@@ -108,9 +96,8 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 运行 Electron 需要常见的桌面库（`libgtk-3-0`、`libnss3`、`libasound2`、`libgbm1` 等），
 Debian / Ubuntu 可以先执行 `sudo apt install libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`。
 
-> Linux 包是在 Windows 上交叉构建的。已在一台无桌面的 Linux 环境里（虚拟显示）实际启动并跑通一次完整采集：
-> 三页分页、图片和附件下载、TXT / Markdown / JSON 导出都正常，普通用户在沙箱开启的情况下也能启动，
-> 以 root 运行时 `start.sh` 会自动加上 `--no-sandbox`。
+> 已在无桌面的 Linux 环境（虚拟显示）里实际启动，并跑通一次完整采集：三页分页、图片和附件下载、
+> TXT / Markdown / JSON 导出都正常，普通用户在沙箱开启的情况下也能启动。
 > 还没有在各种真实桌面发行版上逐个测试，如果启动失败，欢迎提 Issue 并附上终端里的报错。
 
 ## 从源码运行
