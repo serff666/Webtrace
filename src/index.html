@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>网迹 WebTrace</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="../build/icon.png" alt="WebTrace" />
+        <div>
+          <h1>网迹</h1>
+          <span>WebTrace</span>
+        </div>
+      </div>
+
+      <button class="new-task" id="newTask">
+        <span class="plus">＋</span> 新建采集任务
+      </button>
+
+      <div class="side-title">最近任务</div>
+      <div class="history" id="history">
+        <div class="empty">还没有任务</div>
+      </div>
+
+      <div class="side-foot">
+        <span class="dot"></span> 本地运行 · 数据不上传
+        <div id="version">v1.0.0</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h2>新建采集任务</h2>
+          <p>给一个网址，自动识别文章或论坛分页，抓正文、图片和附件。</p>
+        </div>
+        <div class="badge">通用采集器</div>
+      </header>
+
+      <section class="card">
+        <label class="field-label" for="url">目标网址</label>
+        <div class="url-row">
+          <input id="url" type="url" spellcheck="false"
+                 placeholder="https://example.com/article 或 https://bbs.keinsci.com/thread-33965-1-1.html" />
+          <button class="ghost" id="pasteBtn">粘贴</button>
+        </div>
+        <div class="hint">支持 Discuz 论坛帖、普通文章、博客；分页会在加载后自动识别。</div>
+
+        <div class="mode-row" id="modeRow">
+          <button class="mode active" data-mode="auto">自动识别</button>
+          <button class="mode" data-mode="single">仅当前页</button>
+          <button class="mode" data-mode="pages">指定页范围</button>
+        </div>
+
+        <div class="grid">
+          <div class="field">
+            <label for="start">起始页</label>
+            <input id="start" type="number" min="1" value="1" />
+          </div>
+          <div class="field">
+            <label for="end">结束页 <span>0 = 自动</span></label>
+            <input id="end" type="number" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="minDelay">最小间隔（秒）</label>
+            <input id="minDelay" type="number" min="0.3" step="0.1" value="3" />
+          </div>
+          <div class="field">
+            <label for="maxDelay">最大间隔（秒）</label>
+            <input id="maxDelay" type="number" min="0.5" step="0.1" value="6" />
+          </div>
+          <div class="field">
+            <label for="maxPages">最多页数</label>
+            <input id="maxPages" type="number" min="1" value="500" />
+          </div>
+          <div class="field">
+            <label for="maxAssets">最多资源数</label>
+            <input id="maxAssets" type="number" min="0" value="1000" />
+          </div>
+        </div>
+
+        <div class="options">
+          <label class="check"><input type="checkbox" id="downloadAssets" checked /> 下载图片和附件</label>
+          <label class="select-label">输出格式
+            <select id="format">
+              <option value="txt">TXT（LaTeX 引用）</option>
+              <option value="md">Markdown</option>
+              <option value="json">JSON</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="options batch-row">
+          <label class="check"><input type="checkbox" id="followLinks" /> 批量：进入列表里的每篇文章</label>
+          <label class="select-label mini-label">最多文章（0=全部）
+            <input id="maxArticles" class="mini" type="number" min="0" value="0" />
+          </label>
+        </div>
+        <div class="hint batch-hint">勾选后，程序会把列表页里的每个文章链接逐个打开，按“001_文章标题”建立独立文件夹。</div>
+
+        <div class="actions">
+          <button class="primary" id="startBtn">开始采集</button>
+          <button class="ghost" id="browserBtn" disabled>显示浏览器</button>
+          <button class="ghost" id="pauseBtn" disabled>暂停</button>
+          <button class="danger" id="stopBtn" disabled>停止</button>
+        </div>
+      </section>
+
+      <section class="banner hidden" id="humanBanner">
+        <div>
+          <strong>需要你处理一下</strong>
+          <span id="humanText">检测到登录或滑块验证，已打开浏览器。</span>
+        </div>
+        <button class="ghost" id="bannerBrowser">打开浏览器</button>
+      </section>
+
+      <section class="card status-card">
+        <div class="status-head">
+          <div class="status-left">
+            <span class="pulse" id="pulse"></span>
+            <span id="statusText">就绪</span>
+          </div>
+          <span id="progressText" class="muted"></span>
+        </div>
+        <div class="progress"><div id="bar"></div></div>
+        <pre id="log" class="log"></pre>
+      </section>
+
+      <section class="card result hidden" id="resultCard">
+        <div class="result-head">
+          <div>
+            <div class="result-title">采集完成</div>
+            <div id="resultMeta" class="muted"></div>
+          </div>
+          <button class="primary small" id="openFolder">打开输出文件夹</button>
+        </div>
+        <div id="resultPath" class="path"></div>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

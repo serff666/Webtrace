@@ -1,0 +1,95 @@
+{
+  "name": "webtrace",
+  "version": "1.0.0",
+  "description": "网迹 WebTrace — 通用网页采集、归档与资源本地化桌面工具",
+  "main": "electron/main.js",
+  "author": "serff666",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --win portable --x64",
+    "pack:dir": "electron-builder --win dir --x64",
+    "pack:installer": "electron-builder --win nsis --x64",
+    "pack:linux": "electron-builder --linux AppImage deb --x64",
+    "pack:linux:dir": "electron-builder --linux dir --x64",
+    "pack:linux:tar": "electron-builder --linux tar.gz --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.hkl.webtrace",
+    "productName": "网迹 WebTrace",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "WebTrace-${version}-portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "网迹 WebTrace",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "WebTrace-${version}-setup.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "icon": "build/icons",
+      "executableName": "webtrace",
+      "maintainer": "serff666",
+      "vendor": "serff666",
+      "synopsis": "通用网页采集、归档与资源本地化工具",
+      "description": "网迹 WebTrace：输入任意网址，自动识别文章或论坛分页，抓取正文、图片和附件，导出 TXT/Markdown/JSON。",
+      "artifactName": "WebTrace-${version}-${arch}.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/serff666/Webtrace.git"
+  },
+  "bugs": {
+    "url": "https://github.com/serff666/Webtrace/issues"
+  },
+  "homepage": "https://github.com/serff666/Webtrace#readme"
+}

@@ -1,0 +1,11 @@
+node_modules/
+release/
+.data/
+.data-ui/
+test_*.js
+smoke*.log
+pack.log
+*.exe
+*.tar.gz
+.DS_Store
+Thumbs.db
