@@ -27,5 +27,6 @@
   ~/.config/webtrace/jobs/<任务ID>/
 
 【说明】
-  本包是在 Windows 上交叉构建的 Linux x64 版本；ELF 与 asar 已校验，
-  但未在 Linux 实机启动验证。遇到问题请把终端报错发回来。
+  本包在 Windows 上交叉构建。已在无桌面的 Linux 环境（虚拟显示）实际启动，
+  并完整跑通一次多页采集与导出；普通用户可带沙箱启动，root 运行时 start.sh 会自动加 --no-sandbox。
+  遇到问题请把终端报错发到 Issues。

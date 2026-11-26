@@ -9,8 +9,6 @@
 > in a real Chromium window, so JavaScript-rendered pages and logged-in sessions work. Everything
 > runs locally. The UI is in Chinese.
 
-![WebTrace 界面](docs/screenshot.png)
-
 ## 适合做什么
 
 - 把一个很长的论坛帖（几十页）完整存下来，保留楼层、作者、时间
@@ -110,8 +108,10 @@ sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
 运行 Electron 需要常见的桌面库（`libgtk-3-0`、`libnss3`、`libasound2`、`libgbm1` 等），
 Debian / Ubuntu 可以先执行 `sudo apt install libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`。
 
-> Linux 包是在 Windows 上交叉构建的，文件结构已经校验，但**还没有在真实的 Linux 桌面上完整验证**。
-> 如果启动失败，欢迎提 Issue 并附上终端里的报错。
+> Linux 包是在 Windows 上交叉构建的。已在一台无桌面的 Linux 环境里（虚拟显示）实际启动并跑通一次完整采集：
+> 三页分页、图片和附件下载、TXT / Markdown / JSON 导出都正常，普通用户在沙箱开启的情况下也能启动，
+> 以 root 运行时 `start.sh` 会自动加上 `--no-sandbox`。
+> 还没有在各种真实桌面发行版上逐个测试，如果启动失败，欢迎提 Issue 并附上终端里的报错。
 
 ## 从源码运行
 
