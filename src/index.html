@@ -95,12 +95,11 @@
         </div>
 
         <div class="options batch-row">
-          <label class="check"><input type="checkbox" id="followLinks" /> 批量：进入列表里的每篇文章</label>
-          <label class="select-label mini-label">最多文章（0=全部）
+          <span class="hint auto-hint">列表页会自动进入每篇文章；只想抓列表本身，请选“仅当前页”。</span>
+          <label class="select-label mini-label">自动批量上限
             <input id="maxArticles" class="mini" type="number" min="0" value="0" />
           </label>
         </div>
-        <div class="hint batch-hint">勾选后，程序会把列表页里的每个文章链接逐个打开，按“001_文章标题”建立独立文件夹。</div>
 
         <div class="actions">
           <button class="primary" id="startBtn">开始采集</button>
@@ -115,7 +114,18 @@
           <strong>需要你处理一下</strong>
           <span id="humanText">检测到登录或滑块验证，已打开浏览器。</span>
         </div>
-        <button class="ghost" id="bannerBrowser">打开浏览器</button>
+        <div class="banner-actions">
+          <button class="ghost" id="bannerBrowser">打开浏览器</button>
+          <button class="primary small" id="bannerRetry">我已处理，重试当前页</button>
+        </div>
+      </section>
+
+      <section class="banner issue hidden" id="issuesBanner">
+        <div>
+          <strong id="issuesTitle">发现异常页面</strong>
+          <span id="issuesText">有页面返回数据库错误或空内容，可以单独重试这些页面。</span>
+        </div>
+        <button class="primary small" id="retryIssues">重试异常页面</button>
       </section>
 
       <section class="card status-card">
@@ -136,7 +146,10 @@
             <div class="result-title">采集完成</div>
             <div id="resultMeta" class="muted"></div>
           </div>
-          <button class="primary small" id="openFolder">打开输出文件夹</button>
+          <div class="result-actions">
+            <button class="ghost" id="checkBtn">检查异常</button>
+            <button class="primary small" id="openFolder">打开输出文件夹</button>
+          </div>
         </div>
         <div id="resultPath" class="path"></div>
       </section>

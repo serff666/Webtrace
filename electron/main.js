@@ -1,10 +1,12 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { JobRunner } = require('./job');
 
 let mainWindow = null;
 let activeJob = null;
+let tray = null;
+let isQuitting = false;
 
 if (process.env.WEBTRACE_DATA_DIR) {
   app.setPath('userData', process.env.WEBTRACE_DATA_DIR);
@@ -12,6 +14,30 @@ if (process.env.WEBTRACE_DATA_DIR) {
 }
 
 if (process.platform === 'win32') app.setAppUserModelId('com.hkl.webtrace');
+
+function showMainWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.setAlwaysOnTop(true);
+  setTimeout(() => { if (mainWindow) mainWindow.setAlwaysOnTop(false); }, 800);
+}
+
+function createTray() {
+  try {
+    tray = new Tray(path.join(__dirname, '..', 'build', 'icon.png'));
+    tray.setToolTip('网迹 WebTrace');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '显示网迹 WebTrace', click: showMainWindow },
+      { type: 'separator' },
+      { label: '退出', click: () => { isQuitting = true; app.quit(); } }
+    ]));
+    tray.on('click', showMainWindow);
+  } catch (e) {
+    tray = null;
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -32,7 +58,17 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    showMainWindow();
+  });
+  mainWindow.on('close', (e) => {
+    // 只在 Windows 且托盘可用时“关闭到托盘”；Linux 桌面常没有托盘，关闭窗口就直接退出，避免程序藏起来找不回
+    if (!isQuitting && tray && process.platform === 'win32') {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on('closed', () => {
     if (activeJob) activeJob.stop();
     activeJob = null;
@@ -103,6 +139,12 @@ ipcMain.handle('task:stop', async () => {
   return { ok: false, error: '没有正在运行的任务。' };
 });
 
+ipcMain.handle('task:retryPage', async () => {
+  if (!activeJob) return { error: '没有正在运行的任务。' };
+  activeJob.retryPage();
+  return { ok: true };
+});
+
 ipcMain.handle('task:showBrowser', async () => {
   if (activeJob) { activeJob.showBrowser(); return { ok: true }; }
   return { ok: false, error: '任务还没开始。' };
@@ -125,6 +167,49 @@ ipcMain.handle('shell:openPath', async (_event, p) => {
   } catch (e) {
     return { error: e.message };
   }
+});
+
+ipcMain.handle('task:check', async (_event, jobId) => {
+  const dir = path.join(app.getPath('userData'), 'jobs', jobId);
+  const stateFile = path.join(dir, 'state.json');
+  const jobFile = path.join(dir, 'job.json');
+  if (!fs.existsSync(stateFile) || !fs.existsSync(jobFile)) return { error: '这个任务没有可检查的状态文件。' };
+  const BAD = /Error establishing a database connection|Database connection error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Internal Server Error/i;
+  const isBad = (data) => {
+    const title = String(data.title || '').trim();
+    const posts = data.posts || [];
+    const text = posts.map(p => p.contentText || '').join('\n').trim();
+    if (/^(503|502|504|404|error|not found|just a moment|internal server error)$/i.test(title)) return true;
+    if (BAD.test(title + '\n' + text.slice(0, 2000))) return true;
+    const images = posts.reduce((n, p) => n + ((p.images || []).length), 0);
+    return text.length < 10 && images === 0;
+  };
+  try {
+    const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    const job = JSON.parse(fs.readFileSync(jobFile, 'utf8'));
+    if (!state.batchState || !state.batchState.links) return { error: '这个任务不是批量任务，暂不支持页面检查。' };
+    const links = state.batchState.links;
+    const bad = [];
+    for (let i = 1; i <= links.length; i++) {
+      const f = path.join(dir, 'pages', `page_${String(i).padStart(4, '0')}.json`);
+      if (!fs.existsSync(f)) continue;
+      try {
+        const obj = JSON.parse(fs.readFileSync(f, 'utf8'));
+        if (isBad(obj.data || {})) bad.push({ index: i, url: links[i - 1].url, reason: '页面异常（数据库错误/空页面）' });
+      } catch (e) { /* ignore */ }
+    }
+    state.batchState.completed = (state.batchState.completed || []).filter(i => !bad.some(b => b.index === i));
+    state.failedItems = bad;
+    state.status = 'stopped';
+    job.status = 'stopped';
+    job.completed = state.batchState.completed.length;
+    job.pages = job.completed;
+    job.error = '';
+    job.output = '';
+    fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), 'utf8');
+    fs.writeFileSync(jobFile, JSON.stringify(job, null, 2), 'utf8');
+    return { count: bad.length, items: bad };
+  } catch (e) { return { error: e.message }; }
 });
 
 ipcMain.handle('task:list', async () => {
@@ -168,11 +253,15 @@ ipcMain.handle('app:version', async () => app.getVersion());
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindow();
+  createTray();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
+app.on('before-quit', () => { isQuitting = true; });
+
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // Windows 有托盘时保持后台运行（退出走托盘菜单）；其它情况直接退出
+  if (!(tray && process.platform === 'win32')) app.quit();
 });

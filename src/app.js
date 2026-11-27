@@ -5,6 +5,8 @@ let running = false;
 let mode = 'auto';
 let currentJobDir = '';
 let batchMode = false;
+let lastJobId = '';
+let lastIssues = 0;
 
 function now() {
   const d = new Date();
@@ -74,7 +76,7 @@ async function start() {
     maxPages: Math.max(1, parseInt($('maxPages').value, 10) || 50),
     maxAssets: Math.max(0, parseInt($('maxAssets').value, 10) || 300),
     downloadAssets: $('downloadAssets').checked,
-    followLinks: $('followLinks').checked,
+    followLinks: mode === 'auto',
     maxArticles: Math.max(0, parseInt($('maxArticles').value, 10) || 0),
     format: $('format').value
   };
@@ -83,8 +85,9 @@ async function start() {
     return;
   }
 
-  batchMode = !!cfg.followLinks;
+  batchMode = false;
   resetUi();
+  $('issuesBanner').classList.add('hidden');
   setRunning(true);
   $('pauseBtn').textContent = '暂停';
   setStatus('正在启动浏览器…', 'running');
@@ -127,6 +130,7 @@ async function resumeJob(job) {
   if (res && res.error) { addLog(res.error, true); return; }
   batchMode = !!job.batch;
   resetUi();
+  $('issuesBanner').classList.add('hidden');
   setRunning(true);
   $('pauseBtn').textContent = '暂停';
   setStatus('恢复任务…', 'running');
@@ -154,7 +158,7 @@ async function loadHistory() {
       const canResume = ['paused', 'stopped', 'error'].includes(job.status) && job.config;
       const label = { done: '完成', paused: '已暂停', stopped: '已停止', error: '失败', running: '进行中' }[job.status] || job.status;
       item.innerHTML = `<div class="h-title"></div><div class="h-meta"><span class="h-dot${dot}"></span><span class="h-status"></span></div>
-        <div class="h-actions">${canResume ? '<button class="h-btn play" title="继续">▶</button>' : ''}<button class="h-btn rename" title="重命名">✎</button></div>`;
+        <div class="h-actions">${canResume ? '<button class="h-btn play" title="继续">▶</button>' : ''}${job.batch ? '<button class="h-btn ck" title="检查异常">✓</button>' : ''}<button class="h-btn rename" title="重命名">✎</button></div>`;
       item.querySelector('.h-title').textContent = job.customName || job.title || job.url || job.id;
       const time = String(job.createdAt || '').replace('T', ' ').slice(5, 16);
       item.querySelector('.h-status').textContent = `${time} · ${label}`;
@@ -162,6 +166,23 @@ async function loadHistory() {
       item.addEventListener('click', () => api.openJob(job.id));
       const play = item.querySelector('.h-btn.play');
       if (play) play.addEventListener('click', (e) => { e.stopPropagation(); resumeJob(job); });
+      const ck = item.querySelector('.h-btn.ck');
+      if (ck) ck.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const res = await api.checkJob(job.id);
+        if (res && res.error) { addLog(res.error, true); return; }
+        lastJobId = job.id;
+        lastIssues = res.count || 0;
+        if (lastIssues > 0) {
+          $('issuesBanner').classList.remove('hidden');
+          $('issuesTitle').textContent = `发现 ${lastIssues} 个异常页面`;
+          $('issuesText').textContent = '已从“已完成”剔除，点“重试异常页面”只抓这些页。';
+          addLog(`检查 ${job.customName || job.title}：发现 ${lastIssues} 个异常页面。`);
+        } else {
+          $('issuesBanner').classList.add('hidden');
+          addLog('检查完成：没有发现异常页面。');
+        }
+      });
       const ren = item.querySelector('.h-btn.rename');
       ren.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -198,6 +219,38 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('pauseBtn').addEventListener('click', togglePause);
   $('browserBtn').addEventListener('click', showBrowser);
   $('bannerBrowser').addEventListener('click', showBrowser);
+  $('retryIssues').addEventListener('click', async () => {
+    if (!lastJobId) return;
+    const res = await api.resumeJob(lastJobId);
+    if (res && res.error) { addLog(res.error, true); return; }
+    $('issuesBanner').classList.add('hidden');
+    setRunning(true);
+    $('pauseBtn').textContent = '暂停';
+    setStatus('重试异常页面…', 'running');
+    addLog(`重试 ${lastIssues} 个异常页面…`);
+  });
+
+  $('bannerRetry').addEventListener('click', async () => {
+    const res = await api.retryPage();
+    if (res && res.error) addLog(res.error, true);
+    else addLog('已请求重试当前页…');
+  });
+  $('checkBtn').addEventListener('click', async () => {
+    if (!lastJobId) return;
+    const res = await api.checkJob(lastJobId);
+    if (res && res.error) { addLog(res.error, true); return; }
+    lastIssues = res.count || 0;
+    if (lastIssues > 0) {
+      $('issuesBanner').classList.remove('hidden');
+      $('issuesTitle').textContent = `发现 ${lastIssues} 个异常页面`;
+      $('issuesText').textContent = '已把这些页面从“已完成”里剔除，点重试只抓这些页。';
+      addLog(`检查完成：发现 ${lastIssues} 个异常页面。`);
+    } else {
+      $('issuesBanner').classList.add('hidden');
+      addLog('检查完成：没有发现数据库错误/空页面。');
+    }
+  });
+
   $('openFolder').addEventListener('click', () => {
     if (currentJobDir) api.openPath(currentJobDir);
   });
@@ -226,6 +279,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   api.onEvent((evt) => {
     switch (evt.type) {
       case 'started':
+        lastJobId = evt.jobId || lastJobId;
         setStatus('采集中…', 'running');
         break;
       case 'log':
@@ -244,6 +298,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         break;
       case 'asset-progress':
         if (evt.total) $('progressText').textContent = `资源 ${evt.done} / ${evt.total}`;
+        break;
+      case 'batch-auto':
+        batchMode = true;
+        addLog(`检测到列表页，自动进入批量模式（${evt.count} 个链接）。`);
         break;
       case 'needs-human':
         $('humanBanner').classList.remove('hidden');
@@ -268,6 +326,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadHistory();
         break;
       case 'done':
+        lastJobId = evt.jobId || lastJobId;
+        lastIssues = evt.issues || 0;
         setRunning(false);
         $('humanBanner').classList.add('hidden');
         $('bar').style.width = '100%';
@@ -277,6 +337,11 @@ document.addEventListener('DOMContentLoaded', async () => {
           : `${evt.posts || 0} 块 · ${evt.pages || 0} 页`;
         addLog(`完成：${evt.posts || 0} 个内容块，输出 ${evt.output || ''}`);
         showResult(evt);
+        if (lastIssues > 0) {
+          $('issuesBanner').classList.remove('hidden');
+          $('issuesTitle').textContent = `发现 ${lastIssues} 个异常页面`;
+          $('issuesText').textContent = '页面返回数据库错误/空内容，可点击重试这些页面。';
+        }
         loadHistory();
         break;
       case 'error':

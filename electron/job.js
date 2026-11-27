@@ -7,6 +7,7 @@ const { EXTRACT_SCRIPT } = require('./extractor');
 const { exportJob, exportArticles, exportArticle } = require('./exporters');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+const BAD_PAGE_RE = /Error establishing a database connection|Database connection error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Internal Server Error/i;
 const CHALLENGE_RE = /滑动验证|验证您是真人|请完成安全验证|Just a moment|Checking your browser|cf-challenge|Attention Required|Enable JavaScript and cookies/i;
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -63,6 +64,7 @@ class JobRunner {
     this.emit = emit || (() => {});
     this.stopped = false;
     this.paused = false;
+    this.retryRequested = false;
     this.resume = !!opts.resume;
     this.win = null;
     this.jobId = opts.jobId || (new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14) + '-' + crypto.randomBytes(2).toString('hex'));
@@ -76,6 +78,7 @@ class JobRunner {
     this.customName = opts.customName || (opts.state && opts.state.customName) || '';
     this.imgSeq = {};
     this.batchState = (opts.state && opts.state.batchState) || null;
+    this.failedItems = (opts.state && opts.state.failedItems) || [];
     this.statePath = path.join(this.jobDir, 'state.json');
   }
 
@@ -88,6 +91,7 @@ class JobRunner {
         status: status || this.status,
         cfg: this.cfg,
         batchState: this.batchState,
+        failedItems: this.failedItems,
         assetMap: this.assetMap,
         updatedAt: new Date().toISOString()
       };
@@ -177,7 +181,9 @@ class JobRunner {
       if (first.isDiscuz) this.log(`检测到 Discuz 论坛，共 ${first.totalPages || '?'} 页`);
       else this.log(`通用模式：${first.posts.length} 个内容块`);
 
-      if (this.cfg.followLinks && first.articleLinks && first.articleLinks.length) {
+      if (this.cfg.followLinks && this.looksLikeList(first)) {
+        this.emit({ type: 'batch-auto', count: first.articleLinks.length });
+        this.log(`检测到列表页（${first.articleLinks.length} 个文章链接），自动进入批量模式。`);
         return await this.runArticleBatch(first);
       }
 
@@ -259,6 +265,11 @@ class JobRunner {
       if (!fs.existsSync(cache)) { completed.delete(idx); continue; }
       try {
         const obj = JSON.parse(fs.readFileSync(cache, 'utf8'));
+        if (this.isBadPage(obj.data)) {
+          this.log(`缓存第 ${idx} 篇是异常页，重新抓取`);
+          completed.delete(idx);
+          continue;
+        }
         this.pages.push({ page: idx, url: obj.url, data: obj.data });
         await this.exportArticlePreview({ page: idx, url: obj.url, data: obj.data }, idx);
       } catch (e) { completed.delete(idx); }
@@ -282,10 +293,15 @@ class JobRunner {
         this.log(`文章 ${idx} 加载失败（跳过，稍后可重试）：${e.message}`);
         continue;
       }
-      if (!data) {
-        this.log(`文章 ${idx} 没有提取到内容，跳过`);
+      if (!data || this.isBadPage(data)) {
+        const reason = data ? '页面异常（数据库错误/空页面）' : '没有提取到内容';
+        this.log(`文章 ${idx} ${reason}，稍后可重试`);
+        this.failedItems = this.failedItems.filter(x => x.index !== idx);
+        this.failedItems.push({ index: idx, url: link.url, reason });
+        this.saveState('running');
         continue;
       }
+      this.failedItems = this.failedItems.filter(x => x.index !== idx);
       this.pages.push({ page: idx, url: link.url, data });
       this.savePage(idx, link.url, data);
       await this.exportArticlePreview({ page: idx, url: link.url, data }, idx);
@@ -311,10 +327,11 @@ class JobRunner {
       posts: this.pages.length,
       articles: this.pages.length,
       batch: true,
+      issues: this.failedItems.length,
       output: files.index || files.dir,
       jobDir: this.jobDir
     });
-    this.log(`批量采集完成：${this.pages.length} 篇文章`);
+    this.log(`批量采集完成：${this.pages.length} 篇文章` + (this.failedItems.length ? `，${this.failedItems.length} 篇异常待重试` : ''));
     return { jobId: this.jobId, jobDir: this.jobDir, files };
   }
 
@@ -376,8 +393,12 @@ class JobRunner {
     if (fs.existsSync(cached)) {
       try {
         const obj = JSON.parse(fs.readFileSync(cached, 'utf8'));
-        this.log(`第 ${page} 页：使用缓存`);
-        return obj;
+        if (!this.isBadPage(obj.data)) {
+          this.log(`第 ${page} 页：使用缓存`);
+          return obj;
+        }
+        this.log(`第 ${page} 页：缓存是异常页，删除后重新抓取`);
+        fs.unlinkSync(cached);
       } catch (e) { /* ignore */ }
     }
     await this.ensureReady(url);
@@ -420,16 +441,49 @@ class JobRunner {
     throw new Error('等待登录超时');
   }
 
+  isBadPage(data) {
+    const title = String(data.title || '').trim();
+    const posts = data.posts || [];
+    const text = posts.map(p => p.contentText || '').join('\n').trim();
+    if (/^(503|502|504|404|error|not found|just a moment|internal server error)$/i.test(title)) return true;
+    if (BAD_PAGE_RE.test(title + '\n' + text.slice(0, 2000))) return true;
+    const images = posts.reduce((n, p) => n + ((p.images || []).length), 0);
+    if (text.length < 10 && images === 0) return true;
+    return false;
+  }
+
+  looksLikeList(first) {
+    const links = first.articleLinks || [];
+    if (links.length < 8) return false;
+    const u = String(this.cfg.url || '').toLowerCase();
+    const title = String(first.title || '');
+    return /(list|index|category|tag|archive|blog)/.test(u) ||
+      /目录|列表|归档|文章列表|全部博文/.test(title) ||
+      false;
+  }
+
+  retryPage() {
+    this.retryRequested = true;
+    this.log('收到“已处理验证，重试当前页”请求，正在重新加载…');
+  }
+
   async ensureReady(url) {
     this.log(`打开：${url}`);
     await this.load(url);
     let shown = false;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 200; i++) {
       if (this.stopped) throw new Error('已停止');
+      if (this.retryRequested) {
+        this.retryRequested = false;
+        shown = false;
+        this.log('重新加载当前页，检查验证是否通过…');
+        try { await this.load(url); } catch (e) { /* ignore */ }
+        continue;
+      }
       let state;
       try {
         state = await this.win.webContents.executeJavaScript(
-          `({ title: document.title || '', text: (document.body ? document.body.innerText : '').slice(0, 3000) })`,
+          `({ title: document.title || '', text: (document.body ? document.body.innerText : '').slice(0, 3000), hasContent: !!(document.querySelector('#postlist, article, main, .entry-content, .post-content, .article-content')) && document.body.innerText.trim().length > 300 })`,
           true
         );
       } catch (e) {
@@ -437,7 +491,9 @@ class JobRunner {
         continue;
       }
       const hay = `${state.title}\n${state.text}`;
-      if (!CHALLENGE_RE.test(hay)) {
+      const challengeWord = /滑动验证|验证您是真人|请完成安全验证/.test(hay);
+      // 有些文章正文本身带“验证”字样；只要已经有正文主体，就不要误判成验证页
+      if (!CHALLENGE_RE.test(hay) || (state.hasContent && !challengeWord)) {
         if (shown) this.log('验证已通过，继续。');
         return;
       }
@@ -445,13 +501,13 @@ class JobRunner {
         this.win.show();
         this.win.focus();
         shown = true;
-        this.emit({ type: 'needs-human', message: '检测到登录/验证页面，已打开浏览器，请处理后程序会自动继续。' });
+        this.emit({ type: 'needs-human', message: '检测到登录/验证页面。请在弹出的“网迹 WebTrace · 浏览器”窗口里完成（不是 Edge），完成后点“重试当前页”。' });
         this.log('检测到登录/验证页面，请在弹出的浏览器里处理（滑块/登录），程序会等待。');
       }
       if (i % 10 === 0) this.log('等待人工处理验证…');
       await sleep(3000);
     }
-    throw new Error('等待人工验证超时（30 分钟）');
+    throw new Error('等待人工验证超时（10 分钟）；可点“重试当前页”或稍后恢复任务。');
   }
 
   load(url) {

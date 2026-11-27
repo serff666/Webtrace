@@ -186,6 +186,7 @@ input.mini { width: 72px; padding: 7px 9px; font-size: 12px; }
   background: linear-gradient(90deg, rgba(251, 191, 36, 0.14), rgba(251, 191, 36, 0.04));
   border: 1px solid rgba(251, 191, 36, 0.35);
 }
+.banner-actions { display: flex; gap: 8px; align-items: center; }
 .banner strong { display: block; color: #fde68a; font-size: 13px; margin-bottom: 3px; }
 .banner span { color: #d6c39a; font-size: 12px; }
 .hidden { display: none !important; }
@@ -217,6 +218,7 @@ input.mini { width: 72px; padding: 7px 9px; font-size: 12px; }
 .log .err { color: #fda4af; }
 
 .result-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.result-actions { display: flex; gap: 8px; align-items: center; }
 .result-title { font-size: 17px; font-weight: 700; color: var(--green); margin-bottom: 5px; }
 .path { margin-top: 12px; padding: 10px 12px; background: #071022; border: 1px solid #1b2b47; border-radius: 9px; color: #a9bdd8; font-family: Consolas, monospace; font-size: 11.5px; word-break: break-all; }
 

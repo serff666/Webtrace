@@ -89,6 +89,17 @@ async function exportArticle(jobDir, page, index, assets, format) {
   const title = data.title || `article_${index}`;
   const dirName = `${String(index).padStart(3, '0')}_${slugify(title)}`;
   const dir = path.join(jobDir, 'articles', dirName);
+  // 同一编号只保留当前标题一个目录，清掉旧标题/旧错误页目录
+  try {
+    const articlesDir = path.join(jobDir, 'articles');
+    const prefix = `${String(index).padStart(3, '0')}_`;
+    for (const name of fs.readdirSync(articlesDir)) {
+      const full = path.join(articlesDir, name);
+      if (name.startsWith(prefix) && full !== dir) {
+        fs.rmSync(full, { recursive: true, force: true });
+      }
+    }
+  } catch (e) { /* ignore */ }
   fs.mkdirSync(dir, { recursive: true });
 
   const adjusted = {};
